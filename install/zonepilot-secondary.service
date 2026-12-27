@@ -1,0 +1,14 @@
+[Unit]
+Description=ZonePilot Secondary DNS synchronization
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=zonepilot-sync
+EnvironmentFile=/etc/zonepilot/secondary.env
+RuntimeDirectory=zonepilot
+ExecStart=/usr/bin/php /opt/zonepilot/bin/secondary-sync.php --apply
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

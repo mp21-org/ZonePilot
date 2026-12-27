@@ -1,0 +1,37 @@
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: zonepilot
+      MARIADB_USER: zonepilot
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_DSN: mysql:host=db;dbname=zonepilot;charset=utf8mb4
+      DB_USER: zonepilot
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      PDNS_URL: ${PDNS_URL:?Set PDNS_URL}
+      PDNS_KEY: ${PDNS_KEY:?Set PDNS_KEY}
+      PDNS_SERVER: ${PDNS_SERVER:-localhost}
+      PDNS_NAMESERVERS: ${PDNS_NAMESERVERS:?Set PDNS_NAMESERVERS}
+      PDNS_CATALOG: ${PDNS_CATALOG:-}
+      SECONDARY_AXFR_IPS: ${SECONDARY_AXFR_IPS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+    ports:
+      - '127.0.0.1:8080:80'
+    restart: unless-stopped
+volumes:
+  dbdata:
