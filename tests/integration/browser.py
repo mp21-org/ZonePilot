@@ -49,9 +49,9 @@ def run(browser):
     # Normal form interaction must actually save the record.
     page.goto(BASE + "/?zone=pull.example.test.")
     page.get_by_label("Name (@ oder relativ)").fill("@")
-    page.get_by_label("Typ", exact=True).select_option("A")
-    page.get_by_label("TTL").fill("60")
-    page.get_by_label("Werte (ein vollständiger DNS-Wert pro Zeile)").fill("192.0.2.99")
+    page.locator('select[name="type"]').select_option("A")
+    page.locator('input[name="ttl"]').fill("60")
+    page.locator('textarea[name="records"]').fill("192.0.2.99")
     page.get_by_role("button", name="RRset speichern / ersetzen").click()
     expect(page.get_by_text("192.0.2.99", exact=True)).to_be_visible()
     expect(page.get_by_text("192.0.2.10", exact=True)).to_have_count(0)
