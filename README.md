@@ -144,6 +144,10 @@ Once testing succeeds, copy the service and timer files from `install/` to `/etc
 - Create a catalog zone and a pull zone. Run the pull client twice to check idempotency. Test an unmanaged zone with the same name (conflict), HTTP 401/503 responses and invalid feed JSON (no changes), and a zone missing from the feed (only STALE). Do not manage the same zone through both catalog and pull mechanisms on the same secondary.
 - Simulate a PowerDNS outage during zone creation: the panel's zone remains in the `error` state. An administrator should correct the status in the **panel database** only after manually verifying that the zone exists in PowerDNS, its ownership tag, ACL, and catalog membership. Never adopt a zone without verification. The database and DNS API do not share a distributed transaction. Automated repair or an outbox pattern has not yet been implemented.
 
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the planned release sequence and [the 0.2.0-alpha milestone](https://github.com/mp21-org/ZonePilot/milestone/1) for the current GUI work. The roadmap supplements the production prerequisites and limitations below.
+
 ## Backlog and limitations
 
 Priority 1 before production: extend the existing PHP 8.6, MariaDB/PowerDNS, and browser tests with staging validation; a full security review; DNSSEC/TSIG lifecycle management; session timeouts and 2FA; backup/restore; broader CSRF and tenant-isolation testing; and verification of ports, networking, and TLS. Improve error handling and reconciliation between the API and the panel, protect against simultaneous edits by external clients, implement a version-aware RRset editor, preserve disabled records and comments, confirm destructive operations, and provide a safe zone deletion workflow. RRset replacement enables all submitted records; managing comments and disabled states is not yet supported. The pull script does not automatically delete zones, and the GUI does not yet support deleting entire zones. CLI-based account provisioning is provisional.
