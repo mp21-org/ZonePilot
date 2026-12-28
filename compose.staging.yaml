@@ -1,0 +1,130 @@
+# Standalone persistent staging stack. Do not layer this onto compose.yaml.
+name: zonepilot-staging
+
+x-pdns: &pdns
+  build:
+    context: ./staging
+    dockerfile: Dockerfile.pdns
+  image: zonepilot-staging-pdns
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS -H \"X-API-Key: $$PDNS_API_KEY\" http://127.0.0.1:8081/api/v1/servers/localhost/zones >/dev/null"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: zonepilot
+      MARIADB_USER: zonepilot
+      MARIADB_PASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${STAGING_DB_ROOT_PASSWORD:?Set STAGING_DB_ROOT_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  primary:
+    <<: *pdns
+    environment:
+      PDNS_ROLE: primary
+      PDNS_API_KEY: ${STAGING_PRIMARY_KEY:?Set STAGING_PRIMARY_KEY}
+    volumes:
+      - primarydata:/var/lib/pdns-staging
+    ports:
+      - "127.0.0.1:${STAGING_PRIMARY_PORT:-15353}:53/tcp"
+      - "127.0.0.1:${STAGING_PRIMARY_PORT:-15353}:53/udp"
+    networks:
+      dns:
+        ipv4_address: 172.30.245.10
+
+  pull:
+    <<: *pdns
+    environment:
+      PDNS_ROLE: secondary
+      PDNS_API_KEY: ${STAGING_PULL_KEY:?Set STAGING_PULL_KEY}
+    volumes:
+      - pulldata:/var/lib/pdns-staging
+    ports:
+      - "127.0.0.1:${STAGING_PULL_PORT:-15354}:53/tcp"
+      - "127.0.0.1:${STAGING_PULL_PORT:-15354}:53/udp"
+    networks:
+      dns:
+        ipv4_address: 172.30.245.11
+
+  catalog:
+    <<: *pdns
+    environment:
+      PDNS_ROLE: secondary
+      PDNS_API_KEY: ${STAGING_CATALOG_KEY:?Set STAGING_CATALOG_KEY}
+    volumes:
+      - catalogdata:/var/lib/pdns-staging
+    ports:
+      - "127.0.0.1:${STAGING_CATALOG_PORT:-15355}:53/tcp"
+      - "127.0.0.1:${STAGING_CATALOG_PORT:-15355}:53/udp"
+    networks:
+      dns:
+        ipv4_address: 172.30.245.12
+
+  app:
+    build:
+      context: .
+      target: production
+    depends_on:
+      db:
+        condition: service_healthy
+      primary:
+        condition: service_healthy
+    environment:
+      DB_DSN: mysql:host=db;dbname=zonepilot;charset=utf8mb4
+      DB_USER: zonepilot
+      DB_PASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
+      PDNS_URL: http://primary:8081
+      PDNS_KEY: ${STAGING_PRIMARY_KEY:?Set STAGING_PRIMARY_KEY}
+      PDNS_NAMESERVERS: ns1.staging.test.,ns2.staging.test.
+      PDNS_CATALOG: catalog.staging.test.
+      SECONDARY_AXFR_IPS: 172.30.245.11,172.30.245.12
+      COOKIE_SECURE: "1"
+    command: ["bash", "-ec", "a2enmod ssl; a2ensite zonepilot-staging; exec apache2-foreground"]
+    volumes:
+      - type: bind
+        source: ${STAGING_TLS_DIR:-./staging/tls}
+        target: /tls
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./staging/apache-ssl.conf:/etc/apache2/sites-available/zonepilot-staging.conf:ro
+      - ./staging/init-catalog.php:/opt/zonepilot/staging/init-catalog.php:ro
+    ports:
+      - "127.0.0.1:${STAGING_HTTPS_PORT:-18444}:443/tcp"
+    networks:
+      database:
+      dns:
+        ipv4_address: 172.30.245.20
+    healthcheck:
+      test: ["CMD-SHELL", "php -r '$$c=curl_init(\"https://localhost/\"); curl_setopt_array($$c,[CURLOPT_CAINFO=>\"/tls/server.crt\",CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>5]); exit(curl_exec($$c)!==false && curl_getinfo($$c,CURLINFO_RESPONSE_CODE)===200 ? 0 : 1);'"]
+      interval: 5s
+      timeout: 8s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  dbdata:
+  primarydata:
+  pulldata:
+  catalogdata:
+
+networks:
+  database:
+    internal: true
+  dns:
+    ipam:
+      config:
+        - subnet: 172.30.245.0/24

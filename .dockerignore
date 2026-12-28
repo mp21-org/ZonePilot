@@ -3,3 +3,5 @@
 *.tar.gz
 *.zip
 tests
+.env.staging
+staging/tls
