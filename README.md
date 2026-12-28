@@ -163,7 +163,15 @@ git ls-files -z '*.php' | xargs -0 -n 1 php -l
 php -d error_reporting=E_ALL tests/unit.php
 ```
 
-Die Tests decken unter anderem DNS-Namen, Record-Validierung, REST-Payloads, Fehlerantworten sowie die Validierung vollständiger Secondary-Snapshots ab. Die HTTP-Kommunikation wird für Unit-Tests simuliert; MariaDB, echte PowerDNS-Transfers und Browser müssen weiterhin separat im Staging getestet werden. Die CI ist noch kein vollständiges Integrations- oder Sicherheitsaudit.
+Die Tests decken unter anderem DNS-Namen, Record-Validierung, REST-Payloads, Fehlerantworten sowie die Validierung vollständiger Secondary-Snapshots ab. Die HTTP-Kommunikation wird für Unit-Tests simuliert; Zusätzlich führt ein separater CI-Job Integrationstests in einem isolierten Docker-Netz aus. Die CI ist noch kein vollständiges Sicherheitsaudit.
+
+### Integrationstests
+
+Der Job **MariaDB, PowerDNS and browser integration** startet eine temporäre MariaDB, drei echte PowerDNS-Authoritative-Instanzen (Primary, Pull-Secondary und Catalog-Consumer) mit getrennten SQLite-Backends sowie das PHP-8.6-Apache-Panel. Die Testdatenbank enthält nur synthetische Mandanten, Zonen und Zugangsdaten. Die temporären TLS-Zertifikate und alle Container/Volumes werden nicht für Produktion verwendet.
+
+Getestet werden Schema-Migration, Rollen und Kontingente, RRset-Schreibvorgänge/Audit, Feed-Authentifizierung, Pull-Synchronisation (Vorschau, Anlage und Wiederholung), echte AXFR- und Catalog-Replikation, DNS-Abfragen und Browser-Sicherheitsregressionen (Session-Cookie, CSRF, Mandantentrennung, XSS-Ausgabe, Rate-Limit, Logout).
+
+Lokal mit Docker Compose, OpenSSL, dig, Python und Playwright/Chromium: `bash tests/integration/run.sh`. Das Skript ist ausschließlich für eine frische, isolierte Testumgebung bestimmt. Es entfernt seine Testcontainer und Volumes nach dem Lauf. **Branch protection** wird außerhalb des Git-Repositorys konfiguriert; erforderliche Checks: `PHP 8.5 - lint and unit tests`, `PHP 8.6 - lint and unit tests` und `MariaDB, PowerDNS and browser integration`. Direkte Pushes auf main sollten durch die Pull-Request-Pflicht gesperrt werden.
 
 ## Prüfstatus der ursprünglichen Alpha-Lieferung
 
