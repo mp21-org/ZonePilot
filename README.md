@@ -138,7 +138,7 @@ Once testing succeeds, copy the service and timer files from `install/` to `/etc
 
 ## 4. Functional testing in an isolated staging environment
 
-- Lint all PHP files: `find src public bin tests -name '*.php' -exec php -l {} \;`; run `php tests/unit.php`.
+- Lint all PHP files: `find src public bin tests -name '*.php' -exec php -l {} \;`; run PHPUnit as described in [Automated tests and CI](#automated-tests-and-ci).
 - Install the schema and create administrator, reseller, and customer accounts. The reseller's ID is displayed when created. CLI: `php bin/manage.php user customer@example.net customer 10 RESELLER_ID` (password via stdin). Other customers must not be able to read or edit each other's zones. Test quotas and CSRF protection. Public registration is not supported.
 - Create a test domain, change A/AAAA/MX/TXT and multi-value RRsets, and verify the SOA serial and actual DNS responses. Use `dig @PRIMARY test.example.net SOA` and `dig @SECONDARY test.example.net A`. Test authorized and unauthorized AXFR, NOTIFY, and replication delays. Test DNSSEC RRSIG, DNSKEY, DS, and validation separately.
 - Create a catalog zone and a pull zone. Run the pull client twice to check idempotency. Test an unmanaged zone with the same name (conflict), HTTP 401/503 responses and invalid feed JSON (no changes), and a zone missing from the feed (only STALE). Do not manage the same zone through both catalog and pull mechanisms on the same secondary.
@@ -154,24 +154,24 @@ Priority 2: reseller/customer management in the UI, granular permissions and sha
 
 [![PHP CI](https://github.com/mp21-org/ZonePilot/actions/workflows/php-ci.yml/badge.svg?branch=main)](https://github.com/mp21-org/ZonePilot/actions/workflows/php-ci.yml)
 
-The workflow tests every pull request targeting `main` and every push to `main` with PHP 8.5 and 8.6. It performs syntax checks on every PHP file and runs the unit tests. A failure causes the corresponding CI job to fail. The unit tests require neither production credentials nor a database.
+The workflow tests every pull request targeting `main` and every push to `main` with PHP 8.5 and 8.6. It performs syntax checks on every PHP file and runs the PHPUnit unit tests on Ubuntu 26.04 LTS. A failure causes the corresponding CI job to fail. The unit tests require neither production credentials nor a database.
 
-Run locally:
+Run locally using PHP 8.5 or 8.6 with the PHPUnit 13.5.0 [standalone PHAR](https://phar.phpunit.de/phpunit-13.5.0.phar) installed as `phpunit` on your PATH (or replace `phpunit` with `php /path/to/phpunit.phar`). PHPUnit is a development-only tool; it is not required for production or included in the application image. See the [PHPUnit installation documentation](https://docs.phpunit.de/en/13.5/installation.html) for required extensions and PHAR verification.
 
 ```sh
 git ls-files -z '*.php' | xargs -0 -n 1 php -l
-php -d error_reporting=E_ALL tests/unit.php
+phpunit --testdox
 ```
 
-The tests cover DNS name handling, record validation, REST payloads, error responses, and validation of complete secondary feed snapshots, among other cases. HTTP communication is simulated in the unit tests. A separate CI job also runs integration tests in an isolated Docker network. CI is not a substitute for a full security audit.
+The `phpunit.xml` configuration discovers only unit tests. The tests cover DNS name handling, record validation, REST payloads, error responses, and validation of complete secondary feed snapshots, among other cases. HTTP communication is simulated in the unit tests. A separate CI job also runs integration tests in an isolated Docker network. CI is not a substitute for a full security audit.
 
 ### Integration tests
 
 The **MariaDB, PowerDNS and browser integration** job starts a temporary MariaDB instance, three real PowerDNS Authoritative instances (primary, pull secondary, and catalog consumer) with separate SQLite backends, and the PHP 8.6 Apache panel. The test database contains only synthetic tenants, zones, and credentials. The temporary TLS certificates, containers, and volumes are for testing only and must not be used in production.
 
-The suite covers schema migration, roles and quotas, RRset writes and auditing, feed authentication, pull synchronization (dry run, creation, and repeat execution), real AXFR and catalog replication, DNS queries, and browser security regressions (session cookie flags, CSRF, tenant isolation, XSS output escaping, rate limiting, and logout).
+The PHPUnit database/API scenario runs in the test application container. Shell-based DNS and feed checks and the Playwright browser tests remain separate end-to-end checks. The suite covers schema migration, roles and quotas, RRset writes and auditing, feed authentication, pull synchronization (dry run, creation, and repeat execution), real AXFR and catalog replication, DNS queries, and browser security regressions (session cookie flags, CSRF, tenant isolation, XSS output escaping, rate limiting, and logout).
 
-To run locally, install Docker Compose, OpenSSL, dig, Python, and Playwright/Chromium, then execute `bash tests/integration/run.sh`. This script is intended exclusively for a fresh, isolated test environment. It removes its test containers and volumes after the run. **Branch protection** is configured outside the Git repository. The required checks are `PHP 8.5 - lint and unit tests`, `PHP 8.6 - lint and unit tests`, and `MariaDB, PowerDNS and browser integration`. Pull requests are required for changes to `main`, and direct pushes are blocked.
+To run locally, install Docker Compose, OpenSSL, dig, Python, Playwright/Chromium, and the standalone PHPUnit PHAR, then execute `bash tests/integration/run.sh`. If PHPUnit is not on your PATH, set `PHPUNIT_PHAR=/absolute/path/to/phpunit.phar` before running the script. This script is intended exclusively for a fresh, isolated test environment. It removes its test containers and volumes after the run. **Branch protection** is configured outside the Git repository. The required checks are `PHP 8.5 - lint and unit tests`, `PHP 8.6 - lint and unit tests`, and `MariaDB, PowerDNS and browser integration`. Pull requests are required for changes to `main`, and direct pushes are blocked.
 
 ## Testing status
 
