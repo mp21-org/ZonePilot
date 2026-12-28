@@ -155,21 +155,55 @@ The staging bindings are loopback-only. For a remote staging machine, use an SSH
 
 ### Start and initialize
 
-Requirements: Docker Engine with Compose v2 (including `--wait`), Bash and OpenSSL.
+Follow this quick start on a local development machine or a private staging host. Run the commands in Bash from the repository root.
+
+**1. Check prerequisites and obtain ZonePilot.** Install Git, Docker Engine with Compose v2 (including `--wait`), Bash and OpenSSL. Install `dig` for the optional DNS checks below. PHP, Apache, MariaDB and PowerDNS do not need to be installed on the host.
+
+```sh
+docker info
+docker compose version
+git clone https://github.com/mp21-org/ZonePilot.git
+cd ZonePilot
+```
+
+If you already have a checkout, switch to your staging checkout of `main` and update it instead:
+
+```sh
+git switch main
+git pull --ff-only
+```
+
+**2. Generate local credentials and the HTTPS certificate.**
 
 ```sh
 bash staging/setup.sh
-# Generates five independent random secrets in .env.staging and a local HTTPS certificate.
-# Existing secrets/certificates are never overwritten. Review .env.staging for ports.
+```
+
+The script generates five independent random secrets in `.env.staging` and a local TLS pair in `staging/tls/`. Existing secrets and certificates are never overwritten. Review `.env.staging` locally if you need to change the default host ports; keep the file private and retain it across restarts.
+
+**3. Start the five services and wait for their health checks.**
+
+```sh
 dc() { docker compose --env-file .env.staging -f compose.staging.yaml "$@"; }
+dc config --quiet
 dc up -d --build --wait
+dc ps
+```
+
+The `dc` function is only a shortcut for `docker compose --env-file .env.staging -f compose.staging.yaml`; define it again in each new Bash session, or use the full command. All subsequent staging commands use this shortcut to avoid accidentally targeting the regular application Compose project.
+
+**4. Initialize the application database and create the first administrator.**
+
+```sh
 dc exec app php bin/manage.php migrate
 read -rsp 'Staging admin password (min. 14): ' PW; echo
 printf '%s\n' "$PW" | dc exec -T app php bin/manage.php user admin@staging.test admin 100
 unset PW
 ```
 
-Open `https://localhost:18444/`. The locally generated certificate is self-signed, valid for 90 days and includes localhost, app and 127.0.0.1. Trust the certificate explicitly in your local test environment (or replace it with a certificate valid for the staging address); do not disable certificate validation or turn off secure cookies. The TLS pair and secrets are excluded from Git and Docker build contexts. Docker administrators can inspect container environment variables, so restrict Docker access. No default administrator password is provided. If you prefer a manual setup, copy `.env.staging.example` and set a distinct strong value for every secret; create the TLS pair before starting.
+Migration should report `Schema ready.` and successful account creation should report `Created user #...`. Create the administrator only once; the initial account has a zone limit of 100. Do not rerun account creation on every restart.
+
+**5. Sign in to ZonePilot.** Open [https://localhost:18444/](https://localhost:18444/) and log in as `admin@staging.test` with the password you just chose. The locally generated certificate is self-signed, valid for 90 days and includes localhost, app and 127.0.0.1. Trust the certificate explicitly in your local test environment (or replace it with a certificate valid for the staging address); do not disable certificate validation or turn off secure cookies. The TLS pair and secrets are excluded from Git and Docker build contexts. Docker administrators can inspect container environment variables, so restrict Docker access. No default administrator password is provided. If you prefer a manual setup, copy `.env.staging.example` and set a distinct strong value for every secret; create the TLS pair before starting.
 
 ### Enable the catalog and pull secondaries
 
@@ -200,13 +234,27 @@ Unlike production, the pull command is run manually from the app container to th
 
 ### Check, stop and retain data
 
+For an end-to-end manual check, initialize the catalog as above, create `pull.staging.test` in pull mode and `member.staging.test` in catalog mode, and add an apex (`@`) A record with the synthetic address `192.0.2.42` to each. Run `sync_pull --apply` after creating the pull zone. Allow time for NOTIFY and zone transfers, then check the default ports:
+
 ```sh
 dc ps
-dig @127.0.0.1 -p 15353 example.staging.test A
-dig @127.0.0.1 -p 15354 example.staging.test A  # if created in pull mode
-dig @127.0.0.1 -p 15355 example.staging.test A  # if created in catalog mode
-dc down         # preserves the four named volumes
-dc up -d --wait # reuses them
+curl --cacert staging/tls/server.crt -fsS https://localhost:18444/ -o /dev/null
+dig @127.0.0.1 -p 15353 pull.staging.test A +short
+dig @127.0.0.1 -p 15353 member.staging.test A +short
+dig @127.0.0.1 -p 15354 pull.staging.test A +short
+dig @127.0.0.1 -p 15355 member.staging.test A +short
+```
+
+Each DNS query should return `192.0.2.42`. If a service is not healthy or a transfer does not arrive, inspect the appropriate container logs with `dc logs --tail=100 app db primary pull catalog`. If you changed the host ports in `.env.staging`, update the URLs and DNS queries accordingly.
+
+To stop, resume or rebuild the staging environment (without erasing the data):
+
+```sh
+dc down                  # preserves the four named volumes
+dc up -d --wait          # reuses them
+# After updating the repository, rebuild the application image and run migrations:
+dc up -d --build --wait
+dc exec app php bin/manage.php migrate
 ```
 
 Do not use `down -v` unless you intentionally want to permanently erase all staging panel and DNS data. Back up or export the staging volumes before reset. Production Compose and the isolated integration stack remain independent. GitHub CI also boots this exact file using disposable credentials, validates private port bindings, tests real primary/pull/catalog transfers and recreates containers while verifying retained database and DNS data. It removes only its uniquely named smoke-test project and temporary volumes.
