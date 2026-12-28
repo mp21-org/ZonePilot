@@ -36,7 +36,23 @@ try {
         throw new RuntimeException('Existing secondary catalog is not the expected Consumer.');
     }
     if ($producer === null) {
-        $primary->request('POST', '/zones', ['name' => $name, 'kind' => 'Producer', 'nameservers' => ['invalid.']]);
+        // An empty producer's first serial must be below the Unix epoch:
+        // member updates use epoch serials, unlike the usual API-generated YYYYMMDDnn serial.
+        $primary->request('POST', '/zones', [
+            'name' => $name,
+            'kind' => 'Producer',
+            'soa_edit_api' => '',
+            'rrsets' => [
+                ['name' => $name, 'type' => 'SOA', 'ttl' => 60,
+                    'records' => [['content' => 'invalid. hostmaster.invalid. 1 5 5 604800 60', 'disabled' => false]]],
+                ['name' => $name, 'type' => 'NS', 'ttl' => 60,
+                    'records' => [['content' => 'invalid.', 'disabled' => false]]],
+            ],
+        ]);
+    }
+    $producer = $primary->zone($name);
+    if ((int)($producer['serial'] ?? 0) > time()) {
+        throw new RuntimeException('Producer serial exceeds current epoch; review the catalog before provisioning.');
     }
     $primary->metadata($name, 'ALLOW-AXFR-FROM', ['172.30.245.12']);
     $primary->metadata($name, 'ALSO-NOTIFY', ['172.30.245.12']);

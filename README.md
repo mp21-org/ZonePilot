@@ -173,7 +173,7 @@ Open `https://localhost:18444/`. The locally generated certificate is self-signe
 
 ### Enable the catalog and pull secondaries
 
-Initialize the catalog once (safe to repeat for the expected Producer/Consumer; refuses conflicts):
+Initialize the catalog once (safe to repeat for the expected Producer/Consumer; refuses conflicts). The initializer explicitly creates the producer with an initial SOA serial of 1 because [PowerDNS catalog member updates use epoch serials](https://doc.powerdns.com/authoritative/catalog.html):
 ```sh
 # Load only your trusted, locally generated .env.staging (not an untrusted shell file).
 set -a; source .env.staging; set +a
