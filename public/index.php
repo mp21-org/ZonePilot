@@ -33,20 +33,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 }
 } catch(Throwable $e) { $error=$e instanceof PDOException?'Datenbankfehler.':($e instanceof RuntimeException?$e->getMessage():'Anfrage fehlgeschlagen.'); error_log($e::class); }
 try { if($current) { $zones=visible($current); if(isset($_GET['zone']) && is_string($_GET['zone'])) { $selected=authorized($current,PowerDns::fqdn($_GET['zone'])); if($selected['state']==='active') $dns=pdns()->zone($selected['name']); } } } catch(Throwable $e) { $error='Zone konnte nicht geladen werden.'; }
-function token(): void { echo '<input type="hidden" name="csrf" value="'.h(csrf()).'">'; }
-?>
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZonePilot · DNS-Verwaltung</title><link rel="stylesheet" href="/assets/vendor/bootstrap/5.3.9/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/vendor/bootstrap-icons/1.13.2/bootstrap-icons.min.css"><link rel="stylesheet" href="/style.css"><script src="/assets/vendor/bootstrap/5.3.9/js/bootstrap.bundle.min.js" defer></script></head><body>
-<?php if (!$current): ?>
-<main class="login"><div class="brand"><span class="bi bi-diamond me-2" aria-hidden="true"></span>ZonePilot</div><h1>DNS-Verwaltung</h1><p>Mit deinem Konto anmelden.</p><?php if($error): ?><div class="error"><?=h($error)?></div><?php endif; ?><form method="post"><?php token(); ?><input type="hidden" name="action" value="login"><label>E-Mail<input type="email" name="email" required autocomplete="username"></label><label>Passwort<input type="password" name="password" required autocomplete="current-password"></label><button>Anmelden</button></form></main>
-<?php else: ?>
-<aside><div class="brand"><span class="bi bi-diamond me-2" aria-hidden="true"></span>ZonePilot</div><div class="navlabel">VERWALTUNG</div><a class="nav" href="/">DNS-Zonen</a><div class="account"><?=h($current['email'])?><small><?=h($current['role'])?></small><form method="post"><?php token(); ?><button class="secondary" name="action" value="logout">Abmelden</button></form></div></aside>
-<main class="workspace"><header><div><span class="eyebrow">DNS / Zonen</span><h1><?=h($selected['name']??'Zonenübersicht')?></h1></div><a href="/" class="link">Alle Zonen</a></header>
-<?php if($error): ?><div class="error"><?=h($error)?></div><?php endif; ?>
-<?php if(!$selected): ?><div class="stats"><section><small>Sichtbare Zonen</small><strong><?=count($zones)?></strong></section><section><small>Aktiv</small><strong><?=count(array_filter($zones,fn($z)=>$z['state']==='active'))?></strong></section><section><small>Secondary via Pull</small><strong><?=count(array_filter($zones,fn($z)=>$z['mode']==='pull'))?></strong></section></div>
-<section><h2>Neue Zone</h2><form class="inline" method="post"><?php token(); ?><input type="hidden" name="action" value="create"><label>Domain<input name="zone" placeholder="example.net" required></label><label>Secondary<select name="mode"><option value="none">Keiner</option><option value="pull">PHP Pull</option><option value="catalog">Catalog Zone</option></select></label><?php if($current['role']!=='customer'): ?><label>Eigentümer-ID<input name="owner" type="number" min="1" value="<?=h($current['id'])?>"></label><?php endif; ?><button>Zone anlegen</button></form></section>
-<section><h2>DNS-Zonen</h2><div class="tablewrap"><table><thead><tr><th>Zone</th><th>Status</th><th>Secondary</th><th>Eigentümer</th></tr></thead><tbody><?php foreach($zones as $z): ?><tr><td><a href="?zone=<?=rawurlencode($z['name'])?>"><?=h($z['name'])?></a></td><td><span class="pill <?=h($z['state'])?>"><?=h($z['state'])?></span></td><td><?=h($z['mode'])?></td><td>#<?=h($z['owner_id'])?></td></tr><?php endforeach; ?><?php if(!$zones): ?><tr><td colspan="4">Noch keine Zonen.</td></tr><?php endif; ?></tbody></table></div></section>
-<?php elseif($dns): ?><section><h2>DNS-Einträge</h2><p>Änderungen ersetzen jeweils das vollständige RRset (Name und Typ). Bestehende Werte mit angeben.</p><div class="tablewrap"><table><thead><tr><th>Name</th><th>Typ</th><th>TTL</th><th>Werte</th></tr></thead><tbody><?php foreach($dns['rrsets']??[] as $rr): ?><tr><td><?=h($rr['name'])?></td><td><?=h($rr['type'])?></td><td><?=h($rr['ttl'])?></td><td><?php foreach($rr['records']??[] as $r): ?><div><?=h($r['content'])?><?=($r['disabled']??false)?' (deaktiviert)':''?></div><?php endforeach; ?></td></tr><?php endforeach; ?></tbody></table></div></section>
-<section><h2>RRset bearbeiten</h2><form method="post"><?php token(); ?><input type="hidden" name="zone" value="<?=h($selected['name'])?>"><div class="inline"><label>Name (@ oder relativ)<input name="owner" required placeholder="www"></label><label>Typ<select name="type"><?php foreach(['A','AAAA','CNAME','MX','TXT','PTR','SRV','CAA','TLSA','SSHFP','NAPTR','HTTPS','SVCB','DS'] as $type): ?><option><?=h($type)?></option><?php endforeach; ?></select></label><label>TTL<input type="number" name="ttl" min="0" max="2147483647" value="3600" required></label></div><label>Werte (ein vollständiger DNS-Wert pro Zeile)<textarea name="records" rows="4"></textarea></label><div class="actions"><button name="action" value="replace">RRset speichern / ersetzen</button><button class="danger" name="action" value="delete-rrset">RRset löschen</button></div></form></section>
-<section><h2>DNSSEC</h2><p><?=!empty($dns['dnssec'])?'Aktiv':'Nicht aktiv'?> · DS beim Registrar separat veröffentlichen.</p><?php if($current['role']==='admin' && empty($dns['dnssec'])): ?><form method="post"><?php token(); ?><input type="hidden" name="zone" value="<?=h($selected['name'])?>"><button name="action" value="dnssec">DNSSEC aktivieren</button></form><?php endif; ?></section>
-<?php else: ?><section><h2>Zone nicht bereit</h2><p>Der Administrator muss den Status prüfen: <?=h($selected['state'])?>.</p></section><?php endif; ?>
-</main><?php endif; ?></body></html>
+require_once __DIR__.'/../src/View.php';
+
+\ZonePilot\View\render('layout', [
+    'current' => $current,
+    'error' => $error,
+    'zones' => $zones,
+    'selected' => $selected,
+    'dns' => $dns,
+    'title' => $current ? ($selected['name'] ?? 'Zonenübersicht') : 'DNS-Verwaltung',
+    'content' => !$current ? 'login' : (!$selected ? 'zones' : ($dns ? 'zone' : 'unavailable')),
+]);
