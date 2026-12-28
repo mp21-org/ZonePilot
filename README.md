@@ -2,6 +2,22 @@
 
 Development status: initial prototype, **not production-ready**. Built with native PHP 8.6 (strict types), MariaDB for application metadata, Apache, and the PowerDNS Authoritative API. There is no direct connection to the PowerDNS database schema. The application requires an existing PowerDNS Authoritative primary server and optionally one or more secondary servers. The automated test environment does not modify production systems.
 
+## Interface screenshots
+
+**Desktop — administrator zone overview**
+
+![ZonePilot desktop zone overview with three synthetic DNS zones](docs/screenshots/zones-desktop.png)
+
+**Mobile — customer zone overview and expanded navigation**
+
+| Zone overview | Navigation |
+| --- | --- |
+| <img src="docs/screenshots/zones-mobile.png" width="280" alt="ZonePilot mobile zone overview for a customer"> | <img src="docs/screenshots/navigation-mobile.png" width="280" alt="ZonePilot mobile navigation expanded for a customer"> |
+
+These are unmodified Playwright screenshots from [CI run 52372072342](https://github.com/mp21-org/ZonePilot/actions/runs/52372072342) on 28 December 2026, using the German interface and disposable fixtures. The mobile zone table can be scrolled horizontally to reach additional columns.
+
+The existing integration suite captures desktop and mobile views against an isolated MariaDB and PowerDNS stack, using synthetic `example.test` accounts and zones. On a successful GitHub Actions run, download the **zonepilot-ui-screenshots** artifact (available for 14 days). No production data is used. To reproduce locally, use the existing integration-suite instructions below; screenshots are saved to `tests/integration/screenshots/`. Selected, reviewed screenshots are versioned in `docs/screenshots/` so they remain available after the artifact expires.
+
 ## License and origins
 
 The project name is provisional. The historical ISPdns source code, layouts, trademarks, and assets are not incorporated into this project. The license in the recovered `ispdns-1.06.tar.gz` archive (orangebit Software GmbH, D 000-132 / version 1.0.0, October 18, 2005, particularly § 5) restricts the reuse of uncompiled source code. Permission to port the original software has not been established, so this is an independent implementation. No claim is made about the potentially different license of version 1.11. The independently developed ZonePilot code is licensed under the MIT License (see [LICENSE](LICENSE)). Historical ISPdns files are not included in this project and are not offered under that license. PHP, PowerDNS, and MariaDB retain their respective licenses.
@@ -146,7 +162,7 @@ Once testing succeeds, copy the service and timer files from `install/` to `/etc
 
 ## Frontend assets
 
-ZonePilot serves Bootstrap 5 and Bootstrap Icons locally, under `public/assets/vendor/`. No CDN, npm, Node.js or frontend build step is required on a production server; the files are checked into Git and are included automatically by the existing Docker and classic Apache deployments. The document root remains `public/` and the existing Content Security Policy is unchanged. The Bootstrap CSS loads before ZonePilot's own stylesheet; the GUI redesign is tracked separately.
+ZonePilot serves Bootstrap 5 and Bootstrap Icons locally, under `public/assets/vendor/`. No CDN, npm, Node.js or frontend build step is required on a production server; the files are checked into Git and are included automatically by the existing Docker and classic Apache deployments. The document root remains `public/` and the existing Content Security Policy is unchanged. The Bootstrap CSS loads before ZonePilot's own stylesheet; the shared native PHP views live in `src/views/`.
 
 | Asset | Version | Source | License |
 | --- | --- | --- | --- |
@@ -161,7 +177,7 @@ Upstream license notices are retained next to their respective distribution file
 1. Review upstream releases, security advisories and license changes. Select and pin exact versions; do not use floating version ranges or CDN URLs.
 2. On a development workstation, obtain the release distributions from the official tagged repositories (or exact-version npm packages with their published integrity verified). From Bootstrap, copy `dist/css/bootstrap.min.css`, `dist/js/bootstrap.bundle.min.js` and `LICENSE` into a new version directory, preserving the `css/` and `js/` subdirectories. Check the tagged upstream lockfile for the bundled Popper version and include its original `LICENSE.md` as `POPPER-LICENSE.md`.
 3. From Bootstrap Icons, copy `font/bootstrap-icons.min.css`, both files in `font/fonts/` (`.woff2` and `.woff`), and the upstream `LICENSE` into a new version directory, preserving relative font paths. Verify the copied files against upstream. Do not edit the minified files.
-4. Update versioned URLs in `public/index.php`, the integration test in `tests/integration/browser.py` and the table above in the same PR. Remove obsolete version directories when no longer referenced.
+4. Update versioned URLs in `src/views/layout.php`, the integration test in `tests/integration/browser.py` and the table above in the same PR. Remove obsolete version directories when no longer referenced.
 5. Run the existing PHPUnit and isolated MariaDB/PowerDNS/browser integration suite. The browser test blocks all external network requests, checks the local CSS, JS and font loads and keeps the existing authentication, tenant isolation and escaped DNS text checks.
 
 ## Roadmap

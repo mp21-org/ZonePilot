@@ -1,4 +1,5 @@
 """Browser and HTTP security regression tests against the isolated CI app."""
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright, expect
@@ -8,6 +9,7 @@ PASSWORD = "CI-only-password-123!"
 BOOTSTRAP = "/assets/vendor/bootstrap/5.3.9"
 ICONS = "/assets/vendor/bootstrap-icons/1.13.2"
 BOOTSTRAP_SCRIPT = BOOTSTRAP + "/js/bootstrap.bundle.min.js"
+SCREENSHOTS = Path(__file__).resolve().parent / "screenshots"
 
 
 def check_local_assets(browser):
@@ -76,8 +78,68 @@ def login(page, email):
     assert cookies[0]["sameSite"] == "Strict"
 
 
+def check_layout_and_screenshots(browser):
+    """Only capture the disposable integration stack and its synthetic fixtures."""
+    SCREENSHOTS.mkdir(exist_ok=True)
+    desktop = browser.new_context(ignore_https_errors=True, viewport={"width": 1440, "height": 1000},
+                                  device_scale_factor=1, reduced_motion="reduce")
+    try:
+        page = desktop.new_page()
+        login(page, "admin@example.test")
+        nav = page.get_by_role("navigation", name="Hauptnavigation")
+        expect(nav).to_be_visible()
+        expect(nav.get_by_role("link", name="DNS-Zonen")).to_be_visible()
+        expect(page.get_by_role("link", name="other.example.test.")).to_be_visible()
+        expect(page.get_by_role("button", name="Menü")).not_to_be_visible()
+        expect(page.get_by_label("Eigentümer-ID")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.evaluate("document.fonts.ready")
+        page.screenshot(path=SCREENSHOTS / "zones-desktop.png", full_page=True, animations="disabled")
+        # Keyboard skip link must become visible and focus the content landmark.
+        page.keyboard.press("Tab")
+        expect(page.get_by_role("link", name="Zum Inhalt springen")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#main-content")).to_be_focused()
+    finally:
+        desktop.close()
+
+    mobile = browser.new_context(ignore_https_errors=True,
+                                 viewport={"width": 390, "height": 844}, device_scale_factor=1,
+                                 is_mobile=True, has_touch=True, reduced_motion="reduce")
+    try:
+        page = mobile.new_page()
+        login(page, "customer@example.test")
+        expect(page.get_by_role("link", name="pull.example.test.")).to_be_visible()
+        expect(page.get_by_role("link", name="other.example.test.")).to_have_count(0)
+        expect(page.get_by_label("Eigentümer-ID")).to_have_count(0)
+        menu = page.get_by_role("button", name="Menü")
+        nav = page.get_by_role("navigation", name="Hauptnavigation")
+        expect(menu).to_be_visible()
+        expect(nav).not_to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.evaluate("document.fonts.ready")
+        page.screenshot(path=SCREENSHOTS / "zones-mobile.png", full_page=True, animations="disabled")
+        menu.click()
+        expect(menu).to_have_attribute("aria-expanded", "true")
+        expect(nav).to_be_visible()
+        expect(nav.get_by_role("link", name="DNS-Zonen")).to_be_visible()
+        expect(page.get_by_role("button", name="Abmelden")).to_be_visible()
+        page.screenshot(path=SCREENSHOTS / "navigation-mobile.png", full_page=True, animations="disabled")
+        menu.click()
+        expect(menu).to_have_attribute("aria-expanded", "false")
+        expect(nav).not_to_be_visible()
+        page.get_by_role("link", name="pull.example.test.").click()
+        expect(page.get_by_role("heading", name="DNS-Einträge")).to_be_visible()
+        expect(page.get_by_role("button", name="DNSSEC aktivieren")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    finally:
+        mobile.close()
+    print("PASS: responsive desktop/mobile layout, keyboard access, mobile navigation and screenshots")
+
+
 def run(browser):
     check_local_assets(browser)
+    check_layout_and_screenshots(browser)
     # The self-signed certificate is generated for this disposable stack only.
     customer = browser.new_context(ignore_https_errors=True)
     page = customer.new_page()
