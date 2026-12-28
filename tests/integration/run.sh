@@ -32,7 +32,7 @@ done
 dc exec -T app php bin/manage.php migrate
 dc exec -T app php bin/manage.php migrate
 dc cp "$phpunit_phar" app:/tmp/zonepilot-phpunit.phar
-dc exec -T app php /tmp/zonepilot-phpunit.phar --no-configuration --do-not-cache-result --fail-on-all-issues --testdox tests/integration/DatabaseTest.php
+dc exec -T app php /tmp/zonepilot-phpunit.phar --no-configuration --do-not-record-test-run-history --fail-on-all-issues --testdox tests/integration/DatabaseTest.php
 
 # Feed service over actual HTTPS: trust only the generated certificate.
 token=$(printf 'a%.0s' {1..64})
