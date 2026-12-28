@@ -6,19 +6,33 @@ final class ApiError extends RuntimeException {
     public function __construct(public readonly int $status) { parent::__construct('PowerDNS request failed (HTTP '.$status.').'); }
 }
 final class PowerDns {
-    public function __construct(private string $base, private string $key, private string $server = 'localhost') {
+    public function __construct(private string $base, private string $key, private string $server = 'localhost', private ?\Closure $transport = null) {
         if (!preg_match('~^https?://~i', $base) || $key === '') throw new RuntimeException('Invalid PowerDNS configuration.');
     }
     public function request(string $method, string $path, ?array $data = null): array {
-        $ch = curl_init(rtrim($this->base, '/').'/api/v1/servers/'.rawurlencode($this->server).$path);
-        curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST=>$method, CURLOPT_RETURNTRANSFER=>true, CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>30, CURLOPT_FOLLOWLOCATION=>false, CURLOPT_HTTPHEADER=>['X-API-Key: '.$this->key, 'Content-Type: application/json', 'Accept: application/json']]);
-        if ($data !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data, JSON_THROW_ON_ERROR));
-        $body = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $url = rtrim($this->base, '/').'/api/v1/servers/'.rawurlencode($this->server).$path;
+        $headers = ['X-API-Key: '.$this->key, 'Content-Type: application/json', 'Accept: application/json'];
+        $payload = $data === null ? null : json_encode($data, JSON_THROW_ON_ERROR);
+        // Injectable transport isolates the HTTP boundary in unit tests.
+        [$status, $body] = $this->transport === null
+            ? self::send($method, $url, $headers, $payload)
+            : ($this->transport)($method, $url, $headers, $payload);
         if ($body === false || $status < 200 || $status >= 300) throw new ApiError($status);
-        return $body === '' ? [] : json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        if ($body === '') return [];
+        $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) throw new RuntimeException('Unexpected PowerDNS response.');
+        return $decoded;
+    }
+    private static function send(string $method, string $url, array $headers, ?string $payload): array {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST=>$method, CURLOPT_RETURNTRANSFER=>true, CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>30, CURLOPT_FOLLOWLOCATION=>false, CURLOPT_HTTPHEADER=>$headers]);
+        if ($payload !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+        $body = curl_exec($ch);
+        return [(int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $body];
     }
     public static function fqdn(string $name): string {
-        $name = strtolower(rtrim(trim($name), '.'));
+        $name = strtolower(trim($name));
+        if (str_ends_with($name, '.')) $name = substr($name, 0, -1);
         if (strlen($name)>253 || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $name)) throw new RuntimeException('Invalid DNS name (use ASCII/Punycode).');
         return $name.'.';
     }
