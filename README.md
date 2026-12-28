@@ -1,12 +1,12 @@
-# ZonePilot 0.1.0-alpha — eigenständiges DNS-Panel
+# ZonePilot 0.1.0-alpha — Independent DNS management panel
 
-Entwicklungsstand: erster Prototyp, **nicht produktionsreif**. PHP 8.6 (native, strict types), MariaDB für Anwendungsmetadaten, Apache, PowerDNS Authoritative API. Keine direkte Verbindung zum PowerDNS-Schema. Die Anwendung benötigt einen bereits installierten PowerDNS Authoritative Primary und optional einen oder mehrere Secondary-Server. Es werden keine Produktionssysteme verändert.
+Development status: initial prototype, **not production-ready**. Built with native PHP 8.6 (strict types), MariaDB for application metadata, Apache, and the PowerDNS Authoritative API. There is no direct connection to the PowerDNS database schema. The application requires an existing PowerDNS Authoritative primary server and optionally one or more secondary servers. The automated test environment does not modify production systems.
 
-## Lizenz / Herkunft
+## License and origins
 
-Projektname vorläufig. Der historische ISPdns-Code, seine Layouts, Marken und Assets werden nicht in dieses Projekt übernommen. Die Lizenz im gefundenen Archiv `ispdns-1.06.tar.gz` (orangebit Software GmbH, D 000-132 / Version 1.0.0, 18.10.2005, insbesondere §5) schränkt die Übernahme unkompilierten Quellcodes ein. Eine Berechtigung für eine Portierung wurde nicht nachgewiesen; daher unabhängige Neuimplementierung. Keine Aussage über die möglicherweise abweichende Lizenz von Version 1.11. Der eigenständig entwickelte ZonePilot-Code steht unter der MIT-Lizenz (siehe [LICENSE](LICENSE)). Historische ISPdns-Dateien sind nicht Bestandteil dieses Projekts und werden nicht unter dieser Lizenz angeboten. PHP, PowerDNS und MariaDB behalten ihre eigenen Lizenzen.
+The project name is provisional. The historical ISPdns source code, layouts, trademarks, and assets are not incorporated into this project. The license in the recovered `ispdns-1.06.tar.gz` archive (orangebit Software GmbH, D 000-132 / version 1.0.0, October 18, 2005, particularly § 5) restricts the reuse of uncompiled source code. Permission to port the original software has not been established, so this is an independent implementation. No claim is made about the potentially different license of version 1.11. The independently developed ZonePilot code is licensed under the MIT License (see [LICENSE](LICENSE)). Historical ISPdns files are not included in this project and are not offered under that license. PHP, PowerDNS, and MariaDB retain their respective licenses.
 
-## Architektur
+## Architecture
 
 ```
 Browser ─HTTPS─ Apache/PHP ── REST ── PowerDNS Primary ── DNS ── Internet
@@ -17,25 +17,25 @@ Browser ─HTTPS─ Apache/PHP ── REST ── PowerDNS Primary ── DNS �
                                          Primary ── AXFR/IXFR ──┘
 ```
 
-MariaDB im Panel: Benutzer, Rollen, Zone/Eigentümer/Zustand, Feed-Token-Hashes, Audit, Login-Rate-Limit. PowerDNS ist die Autorität für Records, SOA, DNSSEC. Der Panel-Datenbankbenutzer erhält **keinen** Zugriff auf das PowerDNS-Schema. DNS-Transfers erfolgen direkt zwischen DNS-Servern, nicht über die GUI. PHP-Pull legt nur Secondary-Zonen an und korrigiert Primaries. Beide Verfahren sind im selben System verfügbar; jede Zone verwendet zunächst genau einen Modus (`none`, `pull`, `catalog`). Mischbetrieb auf derselben Zone und individuell definierte Secondary-Gruppen sind spätere Erweiterungen.
+MariaDB stores user accounts, roles, zone ownership and state, feed token hashes, audit entries, and login rate limits for the panel. PowerDNS is the source of truth for DNS records, SOA records, and DNSSEC. The panel's database user has **no** access to the PowerDNS schema. DNS zone transfers take place directly between DNS servers, not through the GUI. The PHP pull client only creates secondary zones and updates their primary server addresses. Both secondary mechanisms are available in the same system; for now, each zone uses exactly one mode (`none`, `pull`, or `catalog`). Supporting both mechanisms for the same zone and individually configured secondary groups is planned for a future release.
 
-## Fertig angelegt
+## Implemented features
 
-- Browser-Login, CSRF, vorbereitete SQL-Abfragen, Passwort-Hash, einfache IP-basierte Login-Sperre, Session-Cookie, Rollen Admin/Reseller/Kunde; Reseller sehen eigene Zonen sowie Zonen ihrer direkten Kunden; Anlage von Konten per CLI.
-- Zone anlegen (PowerDNS API, SOA/NS über Standardwerte), pro Eigentümer eine Anzahlbegrenzung, Status pending/active/error als Schutz vor unbemerkten Teilfehlern.
-- A, AAAA, CNAME, MX, TXT, PTR, SRV, CAA, TLSA, SSHFP, NAPTR, HTTPS, SVCB, DS als vollständige RRsets anzeigen und ersetzen/löschen; stricte IPv4/IPv6-Kontrolle für A/AAAA. SOA/NS absichtlich noch nicht editierbar. Reverse-Zonennamen manuell anlegbar; kein CIDR-Assistent. IDN als Punycode eingeben.
-- DNSSEC-Aktivierung für Admins, ohne DS-/Key-Management; vor Nutzung unbedingt Signierung und Kette testen.
-- Pro Zone Transfer-ACL und NOTIFY-Ziele aus Konfiguration, Catalog-Zuweisung über API, Pull-Feed mit individuell widerrufbarem Token und SHA-256-Hash.
-- Pull-Client: standardmäßig Vorschau, `--apply` legt fehlende Zonen via lokaler PowerDNS-API an und fordert Transfer an; aktualisiert Primaries nur eigener Zonen; fremde Zonen werden niemals übernommen; entfernt fehlende Zonen niemals automatisch.
-- Responsive eigene CSS-Oberfläche, keine externen CDN-Abhängigkeiten; deutsche Bedienoberfläche, Fehlermeldungen teilweise Englisch.
+- Browser-based login, CSRF protection, prepared SQL statements, password hashing, basic IP-based login rate limiting, session cookies, and administrator/reseller/customer roles. Resellers can see their own zones and those of their direct customers. Accounts are created through the CLI.
+- Zone creation through the PowerDNS API, using default SOA/NS values, with per-owner zone quotas and pending/active/error states to prevent unnoticed partial failures.
+- View, replace, and delete complete RRsets of types A, AAAA, CNAME, MX, TXT, PTR, SRV, CAA, TLSA, SSHFP, NAPTR, HTTPS, SVCB, and DS. Strict IPv4/IPv6 validation for A/AAAA records. Editing SOA/NS records is deliberately not yet supported. Reverse zones can be created manually; there is no CIDR wizard. Enter internationalized domain names (IDNs) in Punycode.
+- Administrators can enable DNSSEC, but DS record and key management are not yet available. Test signing and the chain of trust before enabling DNSSEC in production.
+- Per-zone transfer ACLs and NOTIFY destinations configured from application settings, catalog assignment through the API, and a pull feed protected by individually revocable tokens stored as SHA-256 hashes.
+- Pull client: defaults to a dry run. The `--apply` option creates missing zones through the local PowerDNS API and requests a transfer. The client updates primary server addresses only for zones it manages, never adopts unmanaged zones, and never automatically deletes zones missing from the feed.
+- Responsive, custom CSS interface without external CDN dependencies. The interface is currently in German, with some error messages in English.
 
-## Voraussetzungen
+## Requirements
 
-PHP 8.6 mit CLI, Apache-Modul oder FPM, `PDO`, `pdo_mysql`, `curl`, `session` und JSON. MariaDB 11.4 empfohlen. PowerDNS Authoritative ab 5.0 empfohlen (Catalogs existieren ab 4.7; CLI-Kommandos unten sind 5.x). Das PowerDNS-Backend muss Catalog Zones unterstützen, z.B. gmysql. Separate API-Schlüssel, dedizierte Netzverbindung bzw. VPN oder HTTPS, Firewall. DNS-Port 53/TCP **und** UDP entsprechend dem Serverbetrieb verfügbar machen, AXFR nur für autorisierte Gegenstellen; PowerDNS-API-Port 8081 nicht öffentlich öffnen. Die Beispiele verwenden reservierte Dokumentations-IP-Adressen und Domains; ersetzen. Keine Schlüssel in Git.
+PHP 8.6 with CLI, an Apache module or FPM, and `PDO`, `pdo_mysql`, `curl`, `session`, and JSON support. MariaDB 11.4 is recommended. PowerDNS Authoritative 5.0 or later is recommended (catalog zones are available from 4.7; the CLI commands below use the 5.x syntax). The PowerDNS backend must support catalog zones, such as gmysql. Use separate API keys, a dedicated network, VPN or HTTPS, and appropriate firewall rules. Make DNS port 53 over both TCP **and** UDP available as needed for the server role, permit AXFR only for authorized peers, and do not expose PowerDNS API port 8081 publicly. Replace the documentation-only IP addresses and domain names used in these examples. Do not commit keys to Git.
 
-## 1. PowerDNS vorbereiten (für beide Installationsformen)
+## 1. Prepare PowerDNS (for both installation methods)
 
-Auf dem Primary zur bestehenden `pdns.conf` hinzufügen/anpassen (Passwort und Backend separat konfigurieren):
+Add or adapt the following settings in the primary server's existing `pdns.conf` (configure the password and backend separately):
 
 ```ini
 primary=yes
@@ -47,11 +47,11 @@ webserver-allow-from=127.0.0.1,::1
 allow-axfr-ips=
 ```
 
-Bei Remote-API: Bind-Adresse und `webserver-allow-from` gezielt für private App-IP ändern; geschützten TLS-Proxy oder VPN verwenden. Kein unverschlüsseltes API-HTTP über öffentliche Netze. Auf den Secondaries `secondary=yes`, API für den Pull-Client lokal aktivieren, keine unkontrollierte Autoprovisionierung. `ALLOW-AXFR-FROM` ist pro Zone gesetzt; die globale AXFR-Liste bleibt leer. Firewall und Negativtest zusätzlich erforderlich. Die IP-Liste in diesem MVP gilt für alle replizierten Zonen, nicht für individuelle Gruppen. TSIG (besonders bei Catalogs) zusätzlich manuell konfigurieren; TSIG-Verwaltung im Panel folgt. Bei Secondary-API über HTTP nur Loopback verwenden.
+For remote API access, adjust the bind address and `webserver-allow-from` specifically for the application's private IP address; use a protected TLS proxy or VPN. Never send unencrypted HTTP API traffic over public networks. On secondary servers, set `secondary=yes` and enable the API locally for the pull client. Do not enable uncontrolled auto-provisioning. `ALLOW-AXFR-FROM` is set per zone; the global AXFR allowlist remains empty. Firewall rules and negative authorization tests are also required. The IP list in this MVP applies to all replicated zones, not individual secondary groups. Configure TSIG manually, especially for catalogs; TSIG management in the panel is planned. Use only a loopback connection when accessing a secondary API over HTTP.
 
-### Catalog-Zone (einmalig pro Primary/Secondary)
+### Catalog zone (one-time setup per primary/secondary)
 
-Auf Primary eine Zonen-Datei anlegen:
+Create a zone file on the primary:
 
 ```zone
 $ORIGIN catalog.example.net.
@@ -67,7 +67,7 @@ pdnsutil metadata set catalog.example.net ALLOW-AXFR-FROM 192.0.2.20
 pdnsutil metadata set catalog.example.net ALSO-NOTIFY 192.0.2.20
 ```
 
-Auf Catalog-Secondary:
+On the catalog secondary:
 
 ```sh
 pdnsutil zone create-secondary catalog.example.net 192.0.2.10
@@ -75,21 +75,21 @@ pdnsutil zone set-kind catalog.example.net consumer
 pdns_control retrieve catalog.example.net
 ```
 
-TSIG für den Katalog konfigurieren und Transfers testen, bevor echte Zonen eingeschaltet werden. `PDNS_CATALOG=catalog.example.net.` in der App setzen. Die App fügt beim Anlegen einer Zone des Typs `catalog` die Catalog-Zugehörigkeit hinzu; PowerDNS verwaltet die Consumer-Mitglieder selbst. Löschungen im Katalog können auf dem Consumer Zonen entfernen, daher keine manuellen Katalogänderungen ohne Prüfung. Weitere Informationen in der offiziellen Dokumentation:
+Configure TSIG for the catalog and test transfers before enabling real zones. Set `PDNS_CATALOG=catalog.example.net.` in the application. When a zone in `catalog` mode is created, the application assigns catalog membership; PowerDNS manages the consumer's member zones itself. Removing members from a catalog may delete zones on the consumer, so do not edit the catalog manually without checking the consequences. See the official documentation for more information:
 
 - https://doc.powerdns.com/authoritative/catalog.html
 - https://doc.powerdns.com/authoritative/http-api/zone.html
 - https://doc.powerdns.com/authoritative/domainmetadata.html
 - https://doc.powerdns.com/authoritative/tsig.html
 
-## 2a. Docker Compose (Panel + eigene MariaDB)
+## 2a. Docker Compose (panel and dedicated MariaDB)
 
-Ein bestehender oder separat installierter PowerDNS-Primary ist Voraussetzung. Der Compose-Stack enthält absichtlich keinen PowerDNS-Server; dies erlaubt die Nutzung bestehender DNS-Infrastruktur. `PDNS_URL` muss aus dem Container erreichbar sein (nicht `127.0.0.1` des Hosts). Konfiguriere TLS/VPN zur DNS-API. App lauscht nur auf Host-Loopback: TLS-Reverse-Proxy auf Apache/Nginx vor `127.0.0.1:8080` erforderlich, `COOKIE_SECURE=1` beibehalten.
+An existing or separately installed PowerDNS primary is required. The application's Compose stack intentionally does not include a PowerDNS server, allowing existing DNS infrastructure to be used. `PDNS_URL` must be reachable from within the container (the host's `127.0.0.1` is not reachable as the container's own loopback address). Configure TLS or a VPN for the DNS API. The application listens only on the host's loopback interface: configure an Apache/Nginx TLS reverse proxy in front of `127.0.0.1:8080` and keep `COOKIE_SECURE=1`.
 
 ```sh
 cp .env.example .env
 chmod 600 .env
-# .env bearbeiten: starke eindeutige Passwörter, PDNS-Schlüssel, Nameserver
+# Edit .env: strong unique passwords, PDNS key, nameservers
  docker compose up -d --build
  docker compose exec app php bin/manage.php migrate
  read -rsp 'Admin password (min. 14): ' PW; echo
@@ -97,13 +97,13 @@ chmod 600 .env
  unset PW
 ```
 
-Dockerfile verwendet als Ziel das offizielle `php:8.6-apache`-Tag; Verfügbarkeit und Build hier nicht bestätigt. Nur zum isolierten lokalen Test kann `COOKIE_SECURE=0` gesetzt werden. Nicht für produktiven Betrieb.
+The Dockerfile targets the official `php:8.6-apache` image. The CI integration suite builds and tests this image. Set `COOKIE_SECURE=0` only for isolated local testing, never for production.
 
-## 2b. Klassische Installation (Apache + MariaDB)
+## 2b. Traditional installation (Apache and MariaDB)
 
-1. PHP 8.6 und die genannten Extensions aus einer für das Betriebssystem passenden, vertrauenswürdigen Paketquelle installieren. PHP CLI und Apache müssen dieselbe Version verwenden. Apache TLS und entweder mod_php oder einen dedizierten PHP-FPM-Pool aktivieren.
-2. Verzeichnis nach `/opt/zonepilot` kopieren. Code root-eigen und für Apache nur lesbar machen. DocumentRoot **ausschließlich** `/opt/zonepilot/public`. `install/apache-classic.conf` anpassen, TLS-Zertifikate bereitstellen, geschützte `/etc/zonepilot/apache-env.conf` aus Beispiel erstellen (Modus 0600, root-eigen), vHost aktivieren. Bei FPM die Variablen in den dedizierten Pool geben und Apache-FPM-Handler konfigurieren. `apachectl configtest` ausführen.
-3. In MariaDB eine separate Datenbank und Benutzer anlegen:
+1. Install PHP 8.6 and the listed extensions from a trusted package source appropriate for your operating system. PHP CLI and Apache must use the same PHP version. Enable Apache TLS and either mod_php or a dedicated PHP-FPM pool.
+2. Copy the project directory to `/opt/zonepilot`. The code should be owned by root and read-only for Apache. Set the DocumentRoot **exclusively** to `/opt/zonepilot/public`. Adapt `install/apache-classic.conf`, provide TLS certificates, create a protected `/etc/zonepilot/apache-env.conf` from the example (mode 0600, owned by root), and enable the virtual host. If using FPM, pass the environment variables to the dedicated pool and configure the Apache FPM handler. Run `apachectl configtest`.
+3. Create a separate MariaDB database and user:
 
 ```sql
 CREATE DATABASE zonepilot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -111,7 +111,7 @@ CREATE USER 'zonepilot'@'localhost' IDENTIFIED BY 'REPLACE_STRONG_PASSWORD';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON zonepilot.* TO 'zonepilot'@'localhost';
 ```
 
-4. CLI-Konfiguration (nicht im Webroot) mit `DB_DSN`, `DB_USER`, `DB_PASSWORD` laden/exportieren, z.B. via geschützte Shell-Env-Datei; derselbe Datenbankzugang wie in Apache. Dann:
+4. Load and export the CLI configuration (`DB_DSN`, `DB_USER`, `DB_PASSWORD`) outside the web root, for example through a protected shell environment file. Use the same database credentials as Apache. Then run:
 
 ```sh
 cd /opt/zonepilot
@@ -121,58 +121,60 @@ printf '%s\n' "$PW" | php bin/manage.php user admin@example.net admin 1000
 unset PW
 ```
 
-Anschließend nach Möglichkeit für den Laufzeitbenutzer DDL-Rechte entziehen und separate Migrationsberechtigungen benutzen. Keine Standard-Zugangsdaten. DB-Sicherungen und Session-Verzeichnis absichern.
+Where possible, revoke DDL privileges from the runtime user after setup and use separate migration credentials. There are no default login credentials. Protect database backups and the session directory.
 
-## 3. Pull-Secondary einrichten (optional zusätzlich zu Catalogs)
+## 3. Set up a pull secondary (optional, in addition to catalogs)
 
-Im Panel für diesen Secondary einen Feed-Token erstellen (Compose: `docker compose exec app php bin/manage.php node ns2`; klassisch: `php bin/manage.php node ns2`). Den einmalig ausgegebenen Token geheim speichern. Der Feed liefert alle aktiven `pull`-Zonen dieses MVP an jeden aktiven Node. Der Pull-Client benötigt nur PHP CLI mit curl, die lokale API und Zugriff auf den HTTPS-Feed, **keinen** Panel-DB-Zugang.
+Create a feed token for this secondary using the panel's CLI (Compose: `docker compose exec app php bin/manage.php node ns2`; traditional installation: `php bin/manage.php node ns2`). Store the token securely; it is displayed only once. In this MVP, the feed returns all active `pull` zones to each active node. The pull client requires only PHP CLI with curl, the local API, and access to the HTTPS feed. It requires **no** access to the panel database.
 
-Auf dem Secondary `src/bootstrap.php`, `src/PowerDns.php`, `src/SecondaryFeed.php`, `bin/secondary-sync.php` in der Projektstruktur installieren. Dienstkonto `zonepilot-sync` ohne Login erstellen. `install/secondary.env.example` nach `/etc/zonepilot/secondary.env` kopieren, Rechte 0600, Node/Token/Primary-IP/Local-PowerDNS-Key setzen. Vor Beginn per geschütztem Env und einem für den Dienst beschreibbaren Lock-Pfad als Dienstkonto ausführen:
+On the secondary, install `src/bootstrap.php`, `src/PowerDns.php`, `src/SecondaryFeed.php`, and `bin/secondary-sync.php`, preserving the directory structure. Create a service account named `zonepilot-sync` without interactive login. Copy `install/secondary.env.example` to `/etc/zonepilot/secondary.env`, set permissions to 0600, and configure the node name, token, primary IP address, and local PowerDNS API key. Before enabling the service, run the following as the service account, using a protected environment and a lock path writable by that account:
 
 ```sh
 php /opt/zonepilot/bin/secondary-sync.php         # Dry run
-php /opt/zonepilot/bin/secondary-sync.php --apply # Änderungen
+php /opt/zonepilot/bin/secondary-sync.php --apply # Apply changes
 ```
 
-Nach erfolgreichem Test Service und Timer aus `install/` nach `/etc/systemd/system/` kopieren und `systemctl daemon-reload; systemctl enable --now zonepilot-secondary.timer`. Service nutzt `RuntimeDirectory=zonepilot` für den Lock. Feed-Token widerrufen: `php bin/manage.php revoke-node ns2`. Token niemals als URL-Parameter übertragen.
+Once testing succeeds, copy the service and timer files from `install/` to `/etc/systemd/system/` and run `systemctl daemon-reload; systemctl enable --now zonepilot-secondary.timer`. The service uses `RuntimeDirectory=zonepilot` for the lock file. Revoke a feed token with `php bin/manage.php revoke-node ns2`. Never transmit tokens as URL parameters.
 
-## 4. Funktionstest im isolierten Staging
+## 4. Functional testing in an isolated staging environment
 
-- Alle PHP-Dateien linten: `find src public bin tests -name '*.php' -exec php -l {} \;`; `php tests/unit.php`.
-- Schema installieren, Admin/Reseller/Kunden anlegen. Reseller-ID wird ausgegeben; CLI: `php bin/manage.php user customer@example.net customer 10 RESELLER_ID` (Passwort über stdin). Andere Kunden dürfen weder Zonen lesen noch editieren; Quota und CSRF testen. Keine öffentlichen Registrierungen.
-- Testdomain anlegen, A/AAAA/MX/TXT und mehrwertige RRsets ändern; SOA-Serial und tatsächliche DNS-Antworten prüfen. `dig @PRIMARY test.example.net SOA`, `dig @SECONDARY test.example.net A`; autorisierter und unautorisierter AXFR-Test, NOTIFY, Replikationsverzögerung. DNSSEC-RRSIG, DNSKEY, DS und Validierung gesondert testen.
-- Catalog-Zone und Pull-Zone anlegen; Pull zweimal ausführen (idempotent), fremde Zone mit gleichem Namen testen (Konflikt), HTTP-401/503 und ungültiges Feed-JSON (keinerlei Änderungen), fehlende Feed-Zone (nur STALE). Catalog- und Pull-Zonen nicht doppelt auf demselben Secondary verwalten.
-- PowerDNS-Outage bei Erstellung: Panel-Zone bleibt auf `error`; erst nach manueller Prüfung von PowerDNS-Existenz, Eigentümer-Tag, ACL und Katalog den Status durch den Administrator in der **Panel-Datenbank** korrigieren. Keine ungeprüfte Adoption. DB und DNS-API sind keine verteilte Transaktion. Automatisches Repair/Outbox noch nicht umgesetzt.
+- Lint all PHP files: `find src public bin tests -name '*.php' -exec php -l {} \;`; run `php tests/unit.php`.
+- Install the schema and create administrator, reseller, and customer accounts. The reseller's ID is displayed when created. CLI: `php bin/manage.php user customer@example.net customer 10 RESELLER_ID` (password via stdin). Other customers must not be able to read or edit each other's zones. Test quotas and CSRF protection. Public registration is not supported.
+- Create a test domain, change A/AAAA/MX/TXT and multi-value RRsets, and verify the SOA serial and actual DNS responses. Use `dig @PRIMARY test.example.net SOA` and `dig @SECONDARY test.example.net A`. Test authorized and unauthorized AXFR, NOTIFY, and replication delays. Test DNSSEC RRSIG, DNSKEY, DS, and validation separately.
+- Create a catalog zone and a pull zone. Run the pull client twice to check idempotency. Test an unmanaged zone with the same name (conflict), HTTP 401/503 responses and invalid feed JSON (no changes), and a zone missing from the feed (only STALE). Do not manage the same zone through both catalog and pull mechanisms on the same secondary.
+- Simulate a PowerDNS outage during zone creation: the panel's zone remains in the `error` state. An administrator should correct the status in the **panel database** only after manually verifying that the zone exists in PowerDNS, its ownership tag, ACL, and catalog membership. Never adopt a zone without verification. The database and DNS API do not share a distributed transaction. Automated repair or an outbox pattern has not yet been implemented.
 
-## Backlog / Grenzen
+## Backlog and limitations
 
-Priorität 1 vor Produktion: echte Tests mit PHP 8.6, MariaDB/PowerDNS und Browser; Sicherheitsprüfung, DNSSEC/TSIG-Lifecycle, Session-Timeout/2FA, Backup/Restore, CSRF-/Mandantentests; Ports/Netz/SSL-Abnahme. Fehlerbehandlung und Wiederabgleich zwischen API/Panel, Schutz vor gleichzeitigen Änderungen aus fremden Clients, RRset-Editor mit Versionsprüfung, deaktivierte Records/Kommentare erhalten, Bestätigungen für destruktive Aktionen, sicherer Zone-Löschworkflow. RRset-Ersatz setzt alle übergebenen Werte aktiv; Kommentare/Disabled-Status sind noch nicht pflegbar. Kein automatisches Löschen von Zonen im Pull-Skript, kein Löschen ganzer Zonen in der GUI. Provisionierung per CLI-Konten ist vorläufig.
+Priority 1 before production: extend the existing PHP 8.6, MariaDB/PowerDNS, and browser tests with staging validation; a full security review; DNSSEC/TSIG lifecycle management; session timeouts and 2FA; backup/restore; broader CSRF and tenant-isolation testing; and verification of ports, networking, and TLS. Improve error handling and reconciliation between the API and the panel, protect against simultaneous edits by external clients, implement a version-aware RRset editor, preserve disabled records and comments, confirm destructive operations, and provide a safe zone deletion workflow. RRset replacement enables all submitted records; managing comments and disabled states is not yet supported. The pull script does not automatically delete zones, and the GUI does not yet support deleting entire zones. CLI-based account provisioning is provisional.
 
-Priorität 2: Verwaltung von Resellern/Kunden im UI, feinere Rechte und gemeinsame Reseller-Kontingente, mehrere Primary-Server und Secondary-Gruppen (Katalog und Pull auch je Zone je Gruppe), gezielte Feed-Scopes, Transfer-Monitoring, Templates/Bulk-Zone/Bulk-IP, Reverse-DNS-Netzassistent, Import/Export, externe REST-API mit rollenbezogenen API-Keys, DynDNS, vollständige Audit-Ansicht und Aufbewahrung.
+Priority 2: reseller/customer management in the UI, granular permissions and shared reseller quotas, multiple primary servers and secondary groups (catalog and pull modes per zone and group), targeted feed scopes, transfer monitoring, zone templates, bulk zone and bulk IP operations, a reverse DNS network wizard, import/export, an external REST API with role-scoped API keys, DynDNS, a full audit log viewer, and audit retention.
 
-## Automatisierte Tests und CI
+## Automated tests and CI
 
 [![PHP CI](https://github.com/mp21-org/ZonePilot/actions/workflows/php-ci.yml/badge.svg?branch=main)](https://github.com/mp21-org/ZonePilot/actions/workflows/php-ci.yml)
 
-Der Workflow testet jeden Pull Request gegen `main` sowie Pushes auf `main` mit PHP 8.5 und 8.6. Er prüft sämtliche PHP-Dateien syntaktisch und führt die Unit-Tests aus. Ein Fehler lässt den jeweiligen CI-Job fehlschlagen. Keine Produktions-Zugangsdaten oder Datenbank erforderlich.
+The workflow tests every pull request targeting `main` and every push to `main` with PHP 8.5 and 8.6. It performs syntax checks on every PHP file and runs the unit tests. A failure causes the corresponding CI job to fail. The unit tests require neither production credentials nor a database.
 
-Lokal:
+Run locally:
 
 ```sh
 git ls-files -z '*.php' | xargs -0 -n 1 php -l
 php -d error_reporting=E_ALL tests/unit.php
 ```
 
-Die Tests decken unter anderem DNS-Namen, Record-Validierung, REST-Payloads, Fehlerantworten sowie die Validierung vollständiger Secondary-Snapshots ab. Die HTTP-Kommunikation wird für Unit-Tests simuliert; Zusätzlich führt ein separater CI-Job Integrationstests in einem isolierten Docker-Netz aus. Die CI ist noch kein vollständiges Sicherheitsaudit.
+The tests cover DNS name handling, record validation, REST payloads, error responses, and validation of complete secondary feed snapshots, among other cases. HTTP communication is simulated in the unit tests. A separate CI job also runs integration tests in an isolated Docker network. CI is not a substitute for a full security audit.
 
-### Integrationstests
+### Integration tests
 
-Der Job **MariaDB, PowerDNS and browser integration** startet eine temporäre MariaDB, drei echte PowerDNS-Authoritative-Instanzen (Primary, Pull-Secondary und Catalog-Consumer) mit getrennten SQLite-Backends sowie das PHP-8.6-Apache-Panel. Die Testdatenbank enthält nur synthetische Mandanten, Zonen und Zugangsdaten. Die temporären TLS-Zertifikate und alle Container/Volumes werden nicht für Produktion verwendet.
+The **MariaDB, PowerDNS and browser integration** job starts a temporary MariaDB instance, three real PowerDNS Authoritative instances (primary, pull secondary, and catalog consumer) with separate SQLite backends, and the PHP 8.6 Apache panel. The test database contains only synthetic tenants, zones, and credentials. The temporary TLS certificates, containers, and volumes are for testing only and must not be used in production.
 
-Getestet werden Schema-Migration, Rollen und Kontingente, RRset-Schreibvorgänge/Audit, Feed-Authentifizierung, Pull-Synchronisation (Vorschau, Anlage und Wiederholung), echte AXFR- und Catalog-Replikation, DNS-Abfragen und Browser-Sicherheitsregressionen (Session-Cookie, CSRF, Mandantentrennung, XSS-Ausgabe, Rate-Limit, Logout).
+The suite covers schema migration, roles and quotas, RRset writes and auditing, feed authentication, pull synchronization (dry run, creation, and repeat execution), real AXFR and catalog replication, DNS queries, and browser security regressions (session cookie flags, CSRF, tenant isolation, XSS output escaping, rate limiting, and logout).
 
-Lokal mit Docker Compose, OpenSSL, dig, Python und Playwright/Chromium: `bash tests/integration/run.sh`. Das Skript ist ausschließlich für eine frische, isolierte Testumgebung bestimmt. Es entfernt seine Testcontainer und Volumes nach dem Lauf. **Branch protection** wird außerhalb des Git-Repositorys konfiguriert; erforderliche Checks: `PHP 8.5 - lint and unit tests`, `PHP 8.6 - lint and unit tests` und `MariaDB, PowerDNS and browser integration`. Direkte Pushes auf main sollten durch die Pull-Request-Pflicht gesperrt werden.
+To run locally, install Docker Compose, OpenSSL, dig, Python, and Playwright/Chromium, then execute `bash tests/integration/run.sh`. This script is intended exclusively for a fresh, isolated test environment. It removes its test containers and volumes after the run. **Branch protection** is configured outside the Git repository. The required checks are `PHP 8.5 - lint and unit tests`, `PHP 8.6 - lint and unit tests`, and `MariaDB, PowerDNS and browser integration`. Pull requests are required for changes to `main`, and direct pushes are blocked.
 
-## Prüfstatus der ursprünglichen Alpha-Lieferung
+## Testing status
 
-Quellcode und Installationsvorlagen erstellt; PowerDNS API- und Catalog-Optionen mit offizieller Dokumentation abgeglichen. In der Erstellungsumgebung ist kein PHP, Docker, MariaDB oder PowerDNS installiert; Paketinstallation scheiterte an Berechtigungen. Keine PHP-Lint-/Unit-, Container-, GUI- oder End-to-End-Abnahme ausgeführt. Die Testdatei und Testanleitung sind zur Ausführung im Zielsystem beigelegt. Keine Behauptung vollständiger PHP-8.6- oder PowerDNS-Kompatibilität vor diesen Tests. Nicht öffentlichen Resolvern oder Kunden zur Nutzung bereitstellen, bevor die Abnahme erfolgt ist.
+The original alpha delivery included source code and installation templates, with PowerDNS API and catalog options checked against the official documentation. The initial development environment lacked PHP, Docker, MariaDB, and PowerDNS, and package installation was blocked by permissions; runtime and end-to-end testing had therefore not been completed at that time.
+
+Subsequent GitHub Actions runs have successfully completed PHP linting and unit tests on PHP 8.5 and 8.6, and the real MariaDB, PowerDNS, and Chromium integration suite. These results validate the tested scenarios, not complete compatibility with every deployment. In particular, the CI PowerDNS instances use SQLite backends rather than the production gmysql backend. Complete staging validation and a security review before exposing the application to customers or public networks.
