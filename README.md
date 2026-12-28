@@ -4,6 +4,18 @@ Development status: initial prototype, **not production-ready**. Built with nati
 
 ## Interface screenshots
 
+**Desktop — administrator zone overview**
+
+![ZonePilot desktop zone overview with three synthetic DNS zones](docs/screenshots/zones-desktop.png)
+
+**Mobile — customer zone overview and expanded navigation**
+
+| Zone overview | Navigation |
+| --- | --- |
+| <img src="docs/screenshots/zones-mobile.png" width="280" alt="ZonePilot mobile zone overview for a customer"> | <img src="docs/screenshots/navigation-mobile.png" width="280" alt="ZonePilot mobile navigation expanded for a customer"> |
+
+These are unmodified Playwright screenshots from [CI run 52372072342](https://github.com/mp21-org/ZonePilot/actions/runs/52372072342) on 28 December 2026, using the German interface and disposable fixtures. The mobile zone table can be scrolled horizontally to reach additional columns.
+
 The existing integration suite captures desktop and mobile views against an isolated MariaDB and PowerDNS stack, using synthetic `example.test` accounts and zones. On a successful GitHub Actions run, download the **zonepilot-ui-screenshots** artifact (available for 14 days). No production data is used. To reproduce locally, use the existing integration-suite instructions below; screenshots are saved to `tests/integration/screenshots/`. Selected, reviewed screenshots are versioned in `docs/screenshots/` so they remain available after the artifact expires.
 
 ## License and origins
