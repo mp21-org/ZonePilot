@@ -1,0 +1,82 @@
+# Isolated test infrastructure; never deploy this file in production.
+x-dns: &dns
+  build:
+    context: .
+    dockerfile: Dockerfile.pdns
+  image: zonepilot-ci-pdns
+  networks: [testnet]
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: zonepilot
+      MARIADB_USER: zonepilot
+      MARIADB_PASSWORD: ci-database-only
+      MARIADB_ROOT_PASSWORD: ci-root-only
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    networks: [testnet]
+  primary:
+    <<: *dns
+    environment:
+      ROLE: primary
+    ports:
+      - "127.0.0.1:15310:53/tcp"
+      - "127.0.0.1:15310:53/udp"
+    networks:
+      testnet:
+        ipv4_address: 172.29.244.10
+  pull:
+    <<: *dns
+    environment:
+      ROLE: secondary
+    ports:
+      - "127.0.0.1:15311:53/tcp"
+      - "127.0.0.1:15311:53/udp"
+    networks:
+      testnet:
+        ipv4_address: 172.29.244.11
+  catalog:
+    <<: *dns
+    environment:
+      ROLE: secondary
+    ports:
+      - "127.0.0.1:15312:53/tcp"
+      - "127.0.0.1:15312:53/udp"
+    networks:
+      testnet:
+        ipv4_address: 172.29.244.12
+  app:
+    build:
+      context: ../..
+    depends_on:
+      db:
+        condition: service_healthy
+      primary:
+        condition: service_started
+    environment:
+      DB_DSN: "mysql:host=db;dbname=zonepilot;charset=utf8mb4"
+      DB_USER: zonepilot
+      DB_PASSWORD: ci-database-only
+      PDNS_URL: http://primary:8081
+      PDNS_KEY: ci-powerdns-only
+      PDNS_NAMESERVERS: "ns1.example.test.,ns2.example.test."
+      PDNS_CATALOG: catalog.example.test.
+      SECONDARY_AXFR_IPS: "172.29.244.11,172.29.244.12"
+      COOKIE_SECURE: "1"
+    command: ["bash", "-ec", "a2enmod ssl; a2ensite zonepilot-ci; exec apache2-foreground"]
+    volumes:
+      - ./tls:/tls:ro
+      - ./apache-ssl.conf:/etc/apache2/sites-available/zonepilot-ci.conf:ro
+      - .:/opt/zonepilot/tests/integration:ro
+    ports:
+      - "127.0.0.1:18443:443"
+    networks: [testnet]
+networks:
+  testnet:
+    ipam:
+      config:
+        - subnet: 172.29.244.0/24
