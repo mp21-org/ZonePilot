@@ -139,6 +139,78 @@ unset PW
 
 Where possible, revoke DDL privileges from the runtime user after setup and use separate migration credentials. There are no default login credentials. Protect database backups and the session directory.
 
+## 2c. Standalone Docker Compose staging (panel + three PowerDNS servers)
+
+For local or private staging, use the separate [compose.staging.yaml](compose.staging.yaml). It runs ZonePilot on Apache/PHP 8.6, a dedicated MariaDB, and three persistent PowerDNS Authoritative servers (one primary, one pull secondary, one catalog secondary). PowerDNS uses its own SQLite backend in staging, with DNSSEC support; ZonePilot still uses the PowerDNS REST API exclusively. This is a separate Compose project and does **not** require or modify an existing DNS installation.
+
+| Service | Host access (default) |
+| --- | --- |
+| ZonePilot HTTPS | `https://localhost:18444/` |
+| Primary DNS | `127.0.0.1:15353` TCP/UDP |
+| Pull secondary DNS | `127.0.0.1:15354` TCP/UDP |
+| Catalog secondary DNS | `127.0.0.1:15355` TCP/UDP |
+| MariaDB and PowerDNS REST APIs | Container networks only; no published ports |
+
+The staging bindings are loopback-only. For a remote staging machine, use an SSH tunnel (`ssh -L 18444:127.0.0.1:18444 user@staging-host`), not a public port. The staging network reserves `172.30.245.0/24`; if it conflicts with another network, adjust the subnet and all fixed staging IPs in the Compose file, PowerDNS configuration, catalog initializer, smoke test and examples together. The global AXFR allowlist is empty. The REST API allows only the staging app IP and loopback; all three DNS APIs have independent keys. This stack is not intended for public DNS authority or production domains. Use only synthetic `.test` zones.
+
+### Start and initialize
+
+Requirements: Docker Engine with Compose v2 (including `--wait`), Bash and OpenSSL.
+
+```sh
+bash staging/setup.sh
+# Generates five independent random secrets in .env.staging and a local HTTPS certificate.
+# Existing secrets/certificates are never overwritten. Review .env.staging for ports.
+dc() { docker compose --env-file .env.staging -f compose.staging.yaml "$@"; }
+dc up -d --build --wait
+dc exec app php bin/manage.php migrate
+read -rsp 'Staging admin password (min. 14): ' PW; echo
+printf '%s\n' "$PW" | dc exec -T app php bin/manage.php user admin@staging.test admin 100
+unset PW
+```
+
+Open `https://localhost:18444/`. The locally generated certificate is self-signed, valid for 90 days and includes localhost, app and 127.0.0.1. Trust the certificate explicitly in your local test environment (or replace it with a certificate valid for the staging address); do not disable certificate validation or turn off secure cookies. The TLS pair and secrets are excluded from Git and Docker build contexts. Docker administrators can inspect container environment variables, so restrict Docker access. No default administrator password is provided. If you prefer a manual setup, copy `.env.staging.example` and set a distinct strong value for every secret; create the TLS pair before starting.
+
+### Enable the catalog and pull secondaries
+
+Initialize the catalog once (safe to repeat for the expected Producer/Consumer; refuses conflicts):
+```sh
+# Load only your trusted, locally generated .env.staging (not an untrusted shell file).
+set -a; source .env.staging; set +a
+CATALOG_API_KEY="$STAGING_CATALOG_KEY" dc exec -T -e CATALOG_API_KEY app php staging/init-catalog.php
+```
+
+Create zones in the GUI choosing `catalog` or `pull`. PowerDNS automatically manages catalog members after the catalog has been initialized. To simulate the pull client's manual run from inside the isolated staging network, create a node once and save the token:
+```sh
+dc exec app php bin/manage.php node staging-pull
+read -rsp 'Feed token: ' FEED_TOKEN; echo; export FEED_TOKEN
+export PDNS_KEY="$STAGING_PULL_KEY"
+sync_pull() {
+  dc exec -T -e PDNS_KEY -e FEED_TOKEN -e FEED_NODE=staging-pull \
+    -e FEED_URL=https://localhost/feed.php -e PRIMARY_IPS=172.30.245.10 \
+    -e PDNS_URL=http://pull:8081 app php -d curl.cainfo=/tls/server.crt bin/secondary-sync.php "$@"
+}
+sync_pull          # dry run
+sync_pull --apply  # explicit provisioning
+unset FEED_TOKEN PDNS_KEY
+unset STAGING_DB_PASSWORD STAGING_DB_ROOT_PASSWORD STAGING_PRIMARY_KEY STAGING_PULL_KEY STAGING_CATALOG_KEY
+```
+
+Unlike production, the pull command is run manually from the app container to the pull server's private API; there is no automatic timer in this staging stack. The PowerDNS catalog mechanism is automatic. This setup uses private, unauthenticated DNS transfers with IP ACLs; configure TSIG and the other production security requirements separately.
+
+### Check, stop and retain data
+
+```sh
+dc ps
+dig @127.0.0.1 -p 15353 example.staging.test A
+dig @127.0.0.1 -p 15354 example.staging.test A  # if created in pull mode
+dig @127.0.0.1 -p 15355 example.staging.test A  # if created in catalog mode
+dc down         # preserves the four named volumes
+dc up -d --wait # reuses them
+```
+
+Do not use `down -v` unless you intentionally want to permanently erase all staging panel and DNS data. Back up or export the staging volumes before reset. Production Compose and the isolated integration stack remain independent. GitHub CI also boots this exact file using disposable credentials, validates private port bindings, tests real primary/pull/catalog transfers and recreates containers while verifying retained database and DNS data. It removes only its uniquely named smoke-test project and temporary volumes.
+
 ## 3. Set up a pull secondary (optional, in addition to catalogs)
 
 Create a feed token for this secondary using the panel's CLI (Compose: `docker compose exec app php bin/manage.php node ns2`; traditional installation: `php bin/manage.php node ns2`). Store the token securely; it is displayed only once. In this MVP, the feed returns all active `pull` zones to each active node. The pull client requires only PHP CLI with curl, the local API, and access to the HTTPS feed. It requires **no** access to the panel database.

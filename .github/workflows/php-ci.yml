@@ -73,3 +73,5 @@ jobs:
           path: tests/integration/screenshots/*.png
           if-no-files-found: error
           retention-days: 14
+      - name: Smoke test persistent staging Compose stack
+        run: bash tests/staging/smoke.sh
