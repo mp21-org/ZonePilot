@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../src/bootstrap.php';
+require __DIR__.'/../src/SecondaryFeed.php';
 use ZonePilot\PowerDns;
 use ZonePilot\ApiError;
 try {
@@ -12,9 +13,7 @@ try {
     $lock=fopen(env('SYNC_LOCK','/tmp/zonepilot-secondary.lock'),'c'); if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)) throw new RuntimeException('Sync already running or lock inaccessible.');
     $ch=curl_init($url); curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT=>30,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Accept: application/json']]);
     $body=curl_exec($ch); if($body===false || curl_getinfo($ch,CURLINFO_RESPONSE_CODE)!==200 || strlen($body)>16000000) throw new RuntimeException('Feed unavailable or invalid. No changes made.');
-    $feed=json_decode($body,true,512,JSON_THROW_ON_ERROR);
-    if(($feed['version']??null)!==1||($feed['complete']??null)!==true||($feed['node']??null)!==$node||!is_array($feed['zones']??null)||!array_is_list($feed['zones'])) throw new RuntimeException('Invalid feed.');
-    $wanted=[]; foreach($feed['zones'] as $name) { if(!is_string($name)||PowerDns::fqdn($name)!==$name||isset($wanted[$name])) throw new RuntimeException('Invalid or duplicate zone.'); $wanted[$name]=true; }
+    $wanted=\ZonePilot\SecondaryFeed::parse($body,$node);
     $tag='zonepilot-pull:'.$node; $api=pdns(); $existing=[]; foreach($api->zones() as $z) { if(!is_string($z['name']??null)) throw new RuntimeException('Invalid PowerDNS zone response.'); $existing[$z['name']]=$z; }
     $failed=0; foreach($wanted as $name=>$_) {
         try {

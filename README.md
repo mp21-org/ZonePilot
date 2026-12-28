@@ -127,7 +127,7 @@ Anschließend nach Möglichkeit für den Laufzeitbenutzer DDL-Rechte entziehen u
 
 Im Panel für diesen Secondary einen Feed-Token erstellen (Compose: `docker compose exec app php bin/manage.php node ns2`; klassisch: `php bin/manage.php node ns2`). Den einmalig ausgegebenen Token geheim speichern. Der Feed liefert alle aktiven `pull`-Zonen dieses MVP an jeden aktiven Node. Der Pull-Client benötigt nur PHP CLI mit curl, die lokale API und Zugriff auf den HTTPS-Feed, **keinen** Panel-DB-Zugang.
 
-Auf dem Secondary `src/bootstrap.php`, `src/PowerDns.php`, `bin/secondary-sync.php` in der Projektstruktur installieren. Dienstkonto `zonepilot-sync` ohne Login erstellen. `install/secondary.env.example` nach `/etc/zonepilot/secondary.env` kopieren, Rechte 0600, Node/Token/Primary-IP/Local-PowerDNS-Key setzen. Vor Beginn per geschütztem Env und einem für den Dienst beschreibbaren Lock-Pfad als Dienstkonto ausführen:
+Auf dem Secondary `src/bootstrap.php`, `src/PowerDns.php`, `src/SecondaryFeed.php`, `bin/secondary-sync.php` in der Projektstruktur installieren. Dienstkonto `zonepilot-sync` ohne Login erstellen. `install/secondary.env.example` nach `/etc/zonepilot/secondary.env` kopieren, Rechte 0600, Node/Token/Primary-IP/Local-PowerDNS-Key setzen. Vor Beginn per geschütztem Env und einem für den Dienst beschreibbaren Lock-Pfad als Dienstkonto ausführen:
 
 ```sh
 php /opt/zonepilot/bin/secondary-sync.php         # Dry run
@@ -150,6 +150,21 @@ Priorität 1 vor Produktion: echte Tests mit PHP 8.6, MariaDB/PowerDNS und Brows
 
 Priorität 2: Verwaltung von Resellern/Kunden im UI, feinere Rechte und gemeinsame Reseller-Kontingente, mehrere Primary-Server und Secondary-Gruppen (Katalog und Pull auch je Zone je Gruppe), gezielte Feed-Scopes, Transfer-Monitoring, Templates/Bulk-Zone/Bulk-IP, Reverse-DNS-Netzassistent, Import/Export, externe REST-API mit rollenbezogenen API-Keys, DynDNS, vollständige Audit-Ansicht und Aufbewahrung.
 
-## Prüfstatus dieser Lieferung
+## Automatisierte Tests und CI
+
+[![PHP CI](https://github.com/mp21-org/ZonePilot/actions/workflows/php-ci.yml/badge.svg?branch=main)](https://github.com/mp21-org/ZonePilot/actions/workflows/php-ci.yml)
+
+Der Workflow testet jeden Pull Request gegen `main` sowie Pushes auf `main` mit PHP 8.5 und 8.6. Er prüft sämtliche PHP-Dateien syntaktisch und führt die Unit-Tests aus. Ein Fehler lässt den jeweiligen CI-Job fehlschlagen. Keine Produktions-Zugangsdaten oder Datenbank erforderlich.
+
+Lokal:
+
+```sh
+git ls-files -z '*.php' | xargs -0 -n 1 php -l
+php -d error_reporting=E_ALL tests/unit.php
+```
+
+Die Tests decken unter anderem DNS-Namen, Record-Validierung, REST-Payloads, Fehlerantworten sowie die Validierung vollständiger Secondary-Snapshots ab. Die HTTP-Kommunikation wird für Unit-Tests simuliert; MariaDB, echte PowerDNS-Transfers und Browser müssen weiterhin separat im Staging getestet werden. Die CI ist noch kein vollständiges Integrations- oder Sicherheitsaudit.
+
+## Prüfstatus der ursprünglichen Alpha-Lieferung
 
 Quellcode und Installationsvorlagen erstellt; PowerDNS API- und Catalog-Optionen mit offizieller Dokumentation abgeglichen. In der Erstellungsumgebung ist kein PHP, Docker, MariaDB oder PowerDNS installiert; Paketinstallation scheiterte an Berechtigungen. Keine PHP-Lint-/Unit-, Container-, GUI- oder End-to-End-Abnahme ausgeführt. Die Testdatei und Testanleitung sind zur Ausführung im Zielsystem beigelegt. Keine Behauptung vollständiger PHP-8.6- oder PowerDNS-Kompatibilität vor diesen Tests. Nicht öffentlichen Resolvern oder Kunden zur Nutzung bereitstellen, bevor die Abnahme erfolgt ist.
