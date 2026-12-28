@@ -1,8 +1,61 @@
 """Browser and HTTP security regression tests against the isolated CI app."""
+from urllib.parse import urlsplit
+
 from playwright.sync_api import sync_playwright, expect
 
 BASE = "https://localhost:18443"
 PASSWORD = "CI-only-password-123!"
+BOOTSTRAP = "/assets/vendor/bootstrap/5.3.9"
+ICONS = "/assets/vendor/bootstrap-icons/1.13.2"
+BOOTSTRAP_SCRIPT = BOOTSTRAP + "/js/bootstrap.bundle.min.js"
+
+
+def check_local_assets(browser):
+    context = browser.new_context(ignore_https_errors=True, service_workers="block")
+    page = context.new_page()
+    blocked = []
+    successful = set()
+    origin = urlsplit(BASE)
+
+    def local_only(route):
+        url = urlsplit(route.request.url)
+        if (url.scheme, url.netloc) != (origin.scheme, origin.netloc):
+            blocked.append(route.request.url)
+            route.abort()
+        else:
+            route.continue_()
+
+    def record_response(response):
+        if response.ok:
+            successful.add(urlsplit(response.url).path)
+
+    context.route("**/*", local_only)
+    page.on("response", record_response)
+    try:
+        response = page.goto(BASE)
+        assert response and response.ok
+        expect(page.get_by_role("button", name="Anmelden")).to_be_visible()
+        assert page.evaluate("window.bootstrap?.Alert.VERSION") == "5.3.9"
+        assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bs-blue').trim()") == "#0d6efd"
+        icon = page.locator(".brand .bi-diamond")
+        expect(icon).to_be_visible()
+        assert icon.evaluate("(element) => getComputedStyle(element, '::before').fontFamily") == "bootstrap-icons"
+        assert page.evaluate("async () => (await document.fonts.load('16px bootstrap-icons')).length") > 0
+        assert icon.evaluate("(element) => getComputedStyle(element, '::before').content") not in ("none", "normal", '""')
+        expected = {
+            BOOTSTRAP + "/css/bootstrap.min.css",
+            BOOTSTRAP_SCRIPT,
+            ICONS + "/bootstrap-icons.min.css",
+            ICONS + "/fonts/bootstrap-icons.woff2",
+            "/style.css",
+        }
+        assert expected <= successful, f"Assets not loaded: {expected - successful}"
+        assert not blocked, f"Unexpected external requests: {blocked}"
+        assert page.locator("script").count() == 1
+        assert page.locator("script").get_attribute("src") == BOOTSTRAP_SCRIPT
+    finally:
+        context.close()
+    print("PASS: Bootstrap CSS, JS and icon font load with external network requests blocked")
 
 
 def login(page, email):
@@ -24,6 +77,7 @@ def login(page, email):
 
 
 def run(browser):
+    check_local_assets(browser)
     # The self-signed certificate is generated for this disposable stack only.
     customer = browser.new_context(ignore_https_errors=True)
     page = customer.new_page()
@@ -67,7 +121,8 @@ def run(browser):
     login(page, "admin@example.test")
     page.goto(BASE + "/?zone=other.example.test.")
     expect(page.get_by_text("alert(1)", exact=False)).to_be_visible()
-    assert page.locator("script").count() == 0
+    assert page.locator("script").count() == 1
+    assert page.locator("script").get_attribute("src") == BOOTSTRAP_SCRIPT
     assert "&lt;script&gt;" in page.content()
     admin.close()
     print("PASS: stored DNS text is escaped in the browser")
