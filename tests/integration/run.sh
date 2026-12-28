@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
+# Use an actual standalone PHPUnit PHAR; do not install test dependencies in the production image.
+phpunit_phar=${PHPUNIT_PHAR:-$(command -v phpunit || true)}
+if [[ -z "$phpunit_phar" || ! -f "$phpunit_phar" ]]; then
+  echo 'Set PHPUNIT_PHAR to the PHPUnit 13.5 PHAR or install it as phpunit on PATH.' >&2
+  exit 1
+fi
+phpunit_phar=$(realpath "$phpunit_phar")
 export COMPOSE_PROJECT_NAME=zonepilot-ci
 dc() { docker compose -f tests/integration/compose.yaml "$@"; }
 cleanup() {
@@ -24,7 +31,8 @@ for service in primary pull catalog; do
 done
 dc exec -T app php bin/manage.php migrate
 dc exec -T app php bin/manage.php migrate
-dc exec -T app php tests/integration/database.php
+dc cp "$phpunit_phar" app:/tmp/zonepilot-phpunit.phar
+dc exec -T app php /tmp/zonepilot-phpunit.phar --no-configuration --do-not-record-test-run-history --fail-on-all-issues --testdox tests/integration/DatabaseTest.php
 
 # Feed service over actual HTTPS: trust only the generated certificate.
 token=$(printf 'a%.0s' {1..64})
